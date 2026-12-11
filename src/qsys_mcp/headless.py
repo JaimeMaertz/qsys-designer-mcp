@@ -137,8 +137,9 @@ def _net8_helper(inst: Install) -> Path:
     opts = designer_cfg.get("runtimeOptions", {})
     frameworks = opts.get("frameworks") or [opts["framework"]]
     ships_formatters = (inst.folder / "System.Runtime.Serialization.Formatters.dll").is_file()
-    digest = hashlib.sha256((inst.version + (pkg / "qhelper.dll").read_bytes().hex()[:4096] + json.dumps(frameworks)
-                             + ("+formatters" if ships_formatters else "")).encode()).hexdigest()[:12]
+    # the whole helper goes into the key: a rebuilt helper can keep the same first bytes (the PE header)
+    digest = hashlib.sha256(inst.version.encode() + (pkg / "qhelper.dll").read_bytes() + json.dumps(frameworks).encode()
+                            + (b"+formatters" if ships_formatters else b"")).hexdigest()[:12]
     out_dir = cache_dir() / "helper" / f"{inst.version}-net-{digest}"
     exe = out_dir / "qhelper.exe"
     if exe.is_file():
