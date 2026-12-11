@@ -26,7 +26,10 @@
   - `USBCount`: the number of bridges in `Advanced` mode.
 
   For example, a Teams PC on an I/O-USB Bridge: `{"type": "IoUsbBridge", "name": "EXP-001", "usb_bridge": {"USBSlotType": "Speakerphone", "VideoBridge": true}}`. `probe_components(core_usb_bridge=..., inventory=[...], include_placeables=true)` shows each device's current bridging, its allowed values and the placeables that appear.
-- `inventory`: optional extra inventory items. `type` is a class name from `designer_versions` → `inventory_types`. `name` names the item, and `set` sets public properties (e.g. `{"Count": 16}`). Check what an item offers with `probe_components(inventory=[...], include_placeables=true)`.
+- `inventory`: optional extra inventory items. Name the device by `catalog` (preferred) or by `type`:
+  - `catalog` is the entry's name in Designer's Add Inventory catalog, e.g. `"NC-12x80"`, `"I/O USB Bridge"`, `"Software Dante Receiver"`; `designer_versions` → `catalog` lists them as `Category: Name`. The device is created exactly as that menu creates it. Use it for any device whose type has models: an NC-12x80 is an `OnVifCamera`, and a `GenericCamera` with `Model` set to it builds a component that crashes Designer's compiler.
+  - `type` is a class name from `designer_versions` → `inventory_types`.
+  - Either way, `name` names the item, and `set` sets public properties (e.g. `{"Count": 16}`). Check what an item offers with `probe_components(inventory=[...], include_placeables=true)`.
 
 ## components
 
