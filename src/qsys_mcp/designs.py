@@ -127,7 +127,7 @@ def build(spec: dict, path: str, overwrite: bool = False, designer_version: str 
 def edit(path: str, out_path: str, overwrite: bool = False, remove: list[str] | None = None,
          unwire: list[list[str]] | None = None, labels: list[list[str]] | None = None,
          set: list[dict] | None = None, add: list[dict] | None = None, wire: list[list[str]] | None = None,
-         graphics: list[dict] | None = None) -> dict:
+         graphics: list[dict] | None = None, inventory: list[dict] | None = None) -> dict:
     path = os.path.abspath(path)
     out_path = os.path.abspath(out_path)
     if not os.path.isfile(path):
@@ -144,12 +144,16 @@ def edit(path: str, out_path: str, overwrite: bool = False, remove: list[str] | 
             a["plugin_file"] = os.path.abspath(a["plugin_file"])
             if not os.path.isfile(a["plugin_file"]):
                 raise FileNotFoundError(a["plugin_file"])
+        elif a.get("inventory"):
+            inv = a["inventory"]
+            if not isinstance(inv, dict) or not inv.get("item") or not inv.get("placeable"):
+                raise SpecError(f"add {a.get('name')}: inventory needs an item and a placeable")
         elif not a.get("class"):
-            raise SpecError(f"add {a.get('name')}: give a class or a plugin_file")
+            raise SpecError(f"add {a.get('name')}: give a class, a plugin_file or an inventory item")
     inst = headless.pick(None, for_file=path)
     return headless.run({"command": "edit", "path": path, "out_path": out_path, "overwrite": overwrite,
                          "remove": remove or [], "unwire": unwire or [], "labels": labels or [],
-                         "set": set or [], "graphics": graphics or [], "add": add, "wire": wire or []}, inst)
+                         "set": set or [], "graphics": graphics or [], "inventory": inventory or [], "add": add, "wire": wire or []}, inst)
 
 
 def read(path: str, designer_version: str | None = None) -> dict:

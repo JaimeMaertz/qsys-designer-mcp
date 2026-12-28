@@ -897,16 +897,6 @@ static class QsysHelper
             foreach (var k in hit) how.Add(Detach(doc, k));
             unwired.Add(new JArray(w[0], w[1]));
         }
-        var labelled = new JArray();
-        foreach (JArray l in (req["labels"] as JArray ?? new JArray()))
-        {
-            var ep = (string)l[0]; var sig = (string)l[1] ?? "";
-            var dir = ep.IndexOf(".in.", StringComparison.OrdinalIgnoreCase) >= 0 ? "Input" : "Output";
-            var pin = ResolvePin(comps, ep, dir);
-            var before = Convert.ToString(Q.TryGet(pin, "Label"));
-            Q.Set(pin, "Label", sig);
-            labelled.Add(new JObject { { "pin", ep }, { "was", before }, { "now", sig } });
-        }
         // set: [{component, properties:{name: value}, code: "lua"}] changes existing blocks' properties (a Text Controller's
         // control specs are its "config" property, as JSON) and a script block's code
         var set = new JArray();
@@ -964,7 +954,19 @@ static class QsysHelper
             StyleGraphic(el, g);
             graphicsDone.Add(new JObject { { "page", pageName }, { "changed", match } });
         }
-        // add: [{name, class | plugin_file, page, x, y, properties, script_access, label}] places new blocks; plugin_file
+        // inventory: [{type, name, set}] adds inventory items, as build's inventory does
+        var addedItems = new JArray();
+        foreach (JObject inv in (req["inventory"] as JArray ?? new JArray()))
+        {
+            var wanted = (string)inv["name"];
+            if (wanted != null && Q.L(Q.Get(doc, "Inventory")).Any(x => Convert.ToString(Q.TryGet(x, "Name")) == wanted))
+                throw new Exception("inventory item " + wanted + " exists");
+            var item = AddInventory(doc, inv);
+            var actual = Convert.ToString(Q.Get(item, "Name"));
+            if (wanted != null && actual != wanted) throw new Exception("inventory item " + wanted + " was renamed by Designer to " + actual);
+            addedItems.Add(new JObject { { "type", item.GetType().Name }, { "name", actual } });
+        }
+        // add: [{name, class | plugin_file | inventory: {item, placeable}, page, x, y, properties, script_access, label}] places new blocks; plugin_file
         // registers a plugin's .lua with Designer's catalog first and places it with its source embedded, as Designer does.
         // New blocks are written by the save only once attached (AttachAll below).
         var added = new JArray();
@@ -975,13 +977,22 @@ static class QsysHelper
             var cls = (string)cs["class"];
             JObject pluginInfo = null;
             if (cs["plugin_file"] != null) { pluginInfo = RegisterPlugin(File.ReadAllText((string)cs["plugin_file"])); cls = (string)pluginInfo["class"]; }
-            var c = Q.NewComponent(cls);
+            object c;
+            var invSpec = cs["inventory"] as JObject;
+            if (invSpec != null)
+            {
+                var itemName = (string)invSpec["item"];
+                var owner = Q.L(Q.Get(doc, "Inventory")).FirstOrDefault(x => Convert.ToString(Q.TryGet(x, "Name")) == itemName);
+                if (owner == null) throw new Exception(name + ": no inventory item '" + itemName + "'");
+                c = Q.PlaceFromInventory(owner, (string)invSpec["placeable"]);
+            }
+            else c = Q.NewComponent(cls);
             // A plugin block is saved with the class Plugin.Add registered (no fingerprint). Designer appends the
             // fingerprint itself when it opens the design (PluginManager.AddPluginComponent, from the embedded source);
             // setting FPClassName here looks up a class the headless catalog doesn't have and fails on a UI dialog.
             var props = cs["properties"] as JObject;
             if (props != null) foreach (var kv in props) Q.SetProp(c, kv.Key, Scalar(kv.Value));
-            Q.Refresh(c);
+            if (invSpec == null) Q.Refresh(c);
             var pageName = (string)cs["page"];
             var page = Q.L(Q.Get(doc, "Pages")).FirstOrDefault(p => pageName == null || Convert.ToString(Q.Get(p, "Title")) == pageName);
             if (page == null) throw new Exception("no page " + pageName);
@@ -994,6 +1005,17 @@ static class QsysHelper
             var row = new JObject { { "component", name }, { "class", Convert.ToString(Q.Get(c, "ClassName")) }, { "code_name", Convert.ToString(Q.Get(c, "CodeName")) } };
             if (pluginInfo != null) row["plugin"] = pluginInfo;
             added.Add(row);
+        }
+        // labels: [[pin, signal name or ""]], after add so a new block's pins can be named too
+        var labelled = new JArray();
+        foreach (JArray l in (req["labels"] as JArray ?? new JArray()))
+        {
+            var ep = (string)l[0]; var sig = (string)l[1] ?? "";
+            var dir = ep.IndexOf(".in.", StringComparison.OrdinalIgnoreCase) >= 0 ? "Input" : "Output";
+            var pin = ResolvePin(comps, ep, dir);
+            var before = Convert.ToString(Q.TryGet(pin, "Label"));
+            Q.Set(pin, "Label", sig);
+            labelled.Add(new JObject { { "pin", ep }, { "was", before }, { "now", sig } });
         }
         // wire: [[from, to]] adds a wire from an output pin to an input pin on the same page (new or existing blocks)
         var wired = new JArray();
@@ -1018,7 +1040,7 @@ static class QsysHelper
         }
         Step("attach", () => AttachAll(doc));
         Step("save", () => Save(doc, outPath));
-        return new JObject { { "path", outPath }, { "removed", removed }, { "unwired", unwired }, { "labels", labelled }, { "set", set }, { "graphics", graphicsDone }, { "added", added }, { "wired", wired }, { "removed_with", new JArray(how) } };
+        return new JObject { { "path", outPath }, { "removed", removed }, { "unwired", unwired }, { "labels", labelled }, { "set", set }, { "graphics", graphicsDone }, { "inventory", addedItems }, { "added", added }, { "wired", wired }, { "removed_with", new JArray(how) } };
     }
 
     static void Step(string what, Action a)

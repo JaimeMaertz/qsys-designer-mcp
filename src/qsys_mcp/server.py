@@ -176,7 +176,8 @@ def build_design(spec: dict, path: str, overwrite: bool = False, designer_versio
 def edit_design(path: str, out_path: str, overwrite: bool = False, remove: list[str] | None = None,
                 unwire: list[list[str]] | None = None, labels: list[list[str]] | None = None,
                 set: list[dict] | None = None, add: list[dict] | None = None,
-                wire: list[list[str]] | None = None, graphics: list[dict] | None = None) -> dict:
+                wire: list[list[str]] | None = None, graphics: list[dict] | None = None,
+                inventory: list[dict] | None = None) -> dict:
     """Change a saved design and write the result to a NEW file (out_path must differ from path); everything
     not named is kept as saved, so a hand-edited design survives. Uses the Designer version that saved it.
     remove: component names (their wires go too). unwire: [[from_pin, to_pin]]. labels: [[pin, signal name
@@ -189,9 +190,11 @@ def edit_design(path: str, out_path: str, overwrite: bool = False, remove: list[
     unwire first to insert a block into a chain). graphics: [{page, match: "exact current text", text?, x?, y?,
     w?, h?, color?, fill?, stroke_color?, font_size?, remove?}] changes or removes one schematic text block or
     group box; without match it adds one ({type: text | group_box, page, text, x, y, w, h}).
-    Order applied: remove, unwire, labels, set, graphics, add, wire.
+    inventory: [{type, name, set: {property: value}}] adds inventory items, written as in build_design's spec;
+    place their blocks with add's inventory: {item, placeable} in place of class.
+    Order applied: remove, unwire, set, graphics, inventory, add, labels, wire.
     Read the result back (read_design) and diff it before handing it on; open it in Designer to confirm."""
-    return designs.edit(path, out_path, overwrite, remove, unwire, labels, set, add, wire, graphics)
+    return designs.edit(path, out_path, overwrite, remove, unwire, labels, set, add, wire, graphics, inventory)
 
 
 @tool(READ_ONLY)
