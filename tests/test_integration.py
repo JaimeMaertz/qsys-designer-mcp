@@ -99,12 +99,44 @@ def test_edit_adds_plugin_inserts_block_changes_controller_and_text(inst, tmp_pa
 
 
 @pytest.mark.skipif(not INSTALLS, reason="Q-SYS Designer is not installed")
+@pytest.mark.parametrize("inst", INSTALLS, ids=[i.version for i in INSTALLS])
+def test_edit_adds_an_inventory_item_and_places_its_block(inst, tmp_path):
+    base = tmp_path / "base.qsys"
+    designs.build(_small_spec(), str(base), designer_version=inst.version)
+    before = designs.read(str(base))
+    out = tmp_path / "edited.qsys"
+    res = designs.edit(str(base), str(out),
+                       inventory=[{"type": "SoftDanteOutput", "name": "DANTE-TX", "set": {"ChannelCount": "Dn2"}}],
+                       add=[{"name": "DANTE_TX", "inventory": {"item": "DANTE-TX", "placeable": "Status/Control"},
+                             "page": "Main", "x": 800, "y": 0, "label": "Reference"}],
+                       labels=[["DST.out.1", "REF"], ["DANTE_TX.in.2", "REF"]],
+                       wire=[["DST.out.1", "DANTE_TX.in.1"]])
+    assert res["inventory"] == [{"type": "SoftDanteOutput", "name": "DANTE-TX"}]
+
+    after = designs.read(str(out))
+    changes = designs.diff(before, after)["changes"]
+    assert [c["name"] for c in changes.pop("components_added")] == ["DANTE_TX"]
+    assert changes.pop("wires") == {"removed": [], "added": [("DST.out.1", "DANTE_TX.in.1")]}
+    assert changes.pop("signals") == {"removed": [], "added": [("DST.out.1", "DANTE_TX.in.2", "REF")]}
+    assert "DANTE-TX" in json.dumps(changes.pop("inventory"))
+    assert changes.pop("components_changed") == {"DST": {"pins": {"removed": [("out", 1, "Output", None)],
+                                                                  "added": [("out", 1, "Output", "REF")]}}}
+    assert changes == {}, changes   # nothing else moved
+    block = next(c for c in after["components"] if c["name"] == "DANTE_TX")
+    assert block["class"] == "soft_dante_output" and block["user_label"] == "Reference"
+    assert len(block["pins"]) == 2
+
+
+@pytest.mark.skipif(not INSTALLS, reason="Q-SYS Designer is not installed")
 def test_edit_refuses_without_writing(tmp_path):
     base = tmp_path / "base.qsys"
     designs.build(_small_spec(), str(base))
     out = tmp_path / "edited.qsys"
     for kwargs, message in (({"add": [{"name": "X", "class": "gain", "page": "Main"}], "wire": [["X.out.1", "DST.in.1"]]}, "already has a wire"),
-                            ({"graphics": [{"page": "Main", "match": "no such text", "text": "x"}]}, "need exactly one")):
+                            ({"graphics": [{"page": "Main", "match": "no such text", "text": "x"}]}, "need exactly one"),
+                            ({"add": [{"name": "X", "inventory": {"item": "NOPE", "placeable": "x"}, "page": "Main"}]}, "no inventory item 'NOPE'"),
+                            ({"add": [{"name": "X", "inventory": {"item": "NOPE"}, "page": "Main"}]}, "needs an item and a placeable"),
+                            ({"inventory": [{"type": "SoftDanteOutput", "name": "TX"}, {"type": "SoftDanteOutput", "name": "TX"}]}, "inventory item TX exists")):
         with pytest.raises(Exception, match=message):
             designs.edit(str(base), str(out), **kwargs)
         assert not out.exists()
